@@ -1,0 +1,69 @@
+<!doctype html><html lang="lv"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ziemas pētnieks</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf5fa;color:#102940;font:1.13rem/1.55 system-ui,sans-serif}main{width:min(760px,calc(100% - 32px));margin:clamp(20px,7vh,90px) auto}header{margin-bottom:24px}h1{font-size:clamp(2.4rem,7vw,4rem);line-height:1.02;letter-spacing:-.035em;margin:6px 0 10px}header p{margin:0;color:#32536c}.card{background:#fff;border:1px solid #b9d4e4;border-radius:28px;padding:clamp(20px,5vw,42px);box-shadow:0 12px 32px #19365015}h2{font-size:clamp(1.45rem,4.4vw,2.1rem);line-height:1.25;margin:10px 0 18px}button{font:inherit;font-weight:680;cursor:pointer;padding:12px 18px;min-height:50px;border-radius:12px;border:2px solid #375c76;background:white;color:#102940}button:hover:not(:disabled){background:#e4f2fb}button:focus-visible{outline:3px solid #962f00;outline-offset:4px}button.primary{background:#174465;color:#fff;border-color:#174465}button.primary:hover{background:#235c83}button:disabled{cursor:default}button.correct{background:#dbf5e7;border-color:#26744b}button.incorrect{background:#ffebe4;border-color:#a04427}.row{display:flex;gap:12px;flex-wrap:wrap}.answers{display:grid;gap:10px;margin:20px 0}.answers button{text-align:left}.meta,.hint{color:#32536c}.meta{font-weight:700}#feedback{min-height:1.6em;font-weight:650}.actions{margin-top:12px}.quiet{border:0;text-decoration:underline;padding-inline:8px}ol{padding-left:25px}.flake{color:#256184;font-size:1.9rem}
+</style><main><header><span class="flake" aria-hidden="true">❄</span><h1>Ziemas pētnieks</h1><p>Izlasi vai noklausies norādi. Izvēlies atbilstošo vārdu.</p></header><section class="card" id="panel"></section></main>
+<script>
+const questions=[["Ko velk rokās, lai nesaltu pirksti?","Cimdus","Zābakus","Šalli","Rokās velk cimdus."],["Kas ziemā krīt no mākoņiem un pārklāj zemi ar baltu segu?","Sniegs","Ledus","Migla","Sniegs krīt no mākoņiem pārslās."],["Ko aptin ap kaklu, kad ārā ir auksti?","Šalli","Cepuri","Dūraiņus","Šalli aptin ap kaklu."],["Kas veidojas, kad ūdens sasalst?","Ledus","Sniegavīrs","Vējš","Sasalis ūdens kļūst par ledu."],["Ar ko var nobraukt no sniegota kalna, sēžot un turoties pie malām?","Ragavām","Slidām","Zābakiem","No sniegota kalna var nobraukt ar ragavām."],["Ko uzvelk kājās, lai slidotu pa ledu?","Slidas","Zeķes","Slēpes","Slidām ir asmeņi, ar kuriem slīd pa ledu."],["Kas kā smails ledus gabals karājas pie jumta malas?","Lāsteka","Sniegpārsla","Sniega pika","Pie jumta malas var izveidoties lāsteka."],["Ko uzceļ no lielām sniega bumbām un rotā ar burkānu deguna vietā?","Sniegavīru","Ledus pili","Sniega cietoksni","No sniega bumbām var uzcelt sniegavīru."]];
+const panel=document.querySelector('#panel');
+let index, score, mode, missed, first, locked, speech=0;
+const stopSpeech=()=>{speech++;window.speechSynthesis?.cancel()};
+const shuffle=items=>{const list=[...items];for(let i=list.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[list[i],list[j]]=[list[j],list[i]]}return list};
+function focusTitle(){panel.querySelector('h2').focus()}
+function home(focus=false){
+ stopSpeech();
+ panel.innerHTML='<h2 tabindex="-1">Izvēlies, kā spēlēt</h2><p>Tevi gaida astoņas ziemas norādes. Spēlē savā tempā.</p><div class="answers"><button class="primary" id="regular">1. Patstāvīgi · trīs atbildes</button><button id="support">2. Ar atbalstu · divas atbildes</button><button id="guided">3. Ar papildu atbalstu · divas atbildes un priekšā pateikts pirmais burts</button></div>';
+ panel.querySelector('#regular').onclick=()=>start(3);
+ panel.querySelector('#support').onclick=()=>start(2);
+ panel.querySelector('#guided').onclick=()=>start(1);
+ if(focus) focusTitle();
+}
+function start(count){index=0;score=0;mode=count;missed=[];showQuestion()}
+function showQuestion(){
+ stopSpeech();first=true;locked=false;
+ const [clue,answer,...rest]=questions[index];
+ const options=shuffle([answer,...rest.slice(0,Math.max(2,mode)-1)]);
+ const hint=mode===1?'<p class="hint">Vārda pirmais burts ir <strong>'+answer[0]+'</strong>.</p>':'';
+ panel.innerHTML='<div class="meta">Norāde '+(index+1)+' no '+questions.length+'</div><h2 tabindex="-1">'+clue+'</h2>'+hint+'<button id="listen">Noklausīties norādi</button><div class="answers" role="group" aria-label="Atbilžu varianti"></div><div id="feedback" role="status"></div><div class="row actions"><button class="primary" id="next" hidden></button><button class="quiet" id="home">Uz sākumu</button></div>';
+ const feedback=panel.querySelector('#feedback');
+ const listen=panel.querySelector('#listen');
+ const next=panel.querySelector('#next');
+ next.textContent=index===questions.length-1?'Skatīt rezultātu':'Nākamā norāde';
+ next.onclick=()=>{index++;index===questions.length?result():showQuestion()};
+ panel.querySelector('#home').onclick=()=>home(true);
+ listen.onclick=()=>{
+  stopSpeech();const token=speech;
+  const voice=window.speechSynthesis?.getVoices().find(v=>/^lv(?:-|$)/i.test(v.lang));
+  if(!voice||!window.SpeechSynthesisUtterance){if(!locked)feedback.textContent='Latviešu valodas balss šajā ierīcē nav pieejama. Palūdz kādam nolasīt norādi.';return}
+  const message=new SpeechSynthesisUtterance(clue);message.voice=voice;message.lang='lv-LV';message.rate=.88;
+  message.onerror=()=>{if(token===speech&&!locked)feedback.textContent='Norādi neizdevās atskaņot. Palūdz kādam to nolasīt.'};
+  window.speechSynthesis.speak(message);
+ };
+ for(const option of options){
+  const button=document.createElement('button');button.textContent=option;panel.querySelector('.answers').append(button);
+  button.onclick=()=>{
+   if(locked)return;
+   if(option!==answer){
+    if(first)missed.push(index);
+    first=false;button.className='incorrect';button.disabled=true;
+    feedback.textContent='Pamēģini vēlreiz!';
+    panel.querySelector('.answers button:not(:disabled)').focus();return;
+   }
+   if(first)score++;
+   locked=true;button.className='correct';feedback.textContent='Pareizi! '+rest[2];
+   for(const item of panel.querySelectorAll('.answers button'))item.disabled=true;
+   next.hidden=false;next.focus();
+  };
+ }
+ focusTitle();
+}
+function result(){
+ stopSpeech();
+ const level=['','Ar papildu atbalstu','Ar atbalstu','Patstāvīgi'][mode];
+ const review=missed.length?'<p>Pārskati vārdus, kurus bija grūtāk atrast.</p><ol>'+missed.map(i=>'<li>'+questions[i][4]+'</li>').join('')+'</ol>':'<p>Tagad izvēlies vienu vārdu un pasaki par to teikumu!</p>';
+ panel.innerHTML='<h2 tabindex="-1">Visas norādes atrisinātas!</h2><p>Režīms: '+level+'</p><p><strong>Pareizi ar pirmo mēģinājumu '+score+' no '+questions.length+'.</strong></p>'+review+'<div class="row"><button class="primary" id="again">Spēlēt vēlreiz</button><button id="change">Mainīt režīmu</button></div>';
+ panel.querySelector('#again').onclick=()=>start(mode);
+ panel.querySelector('#change').onclick=()=>home(true);
+ focusTitle();
+}
+window.speechSynthesis?.getVoices();home();
+</script></html>
